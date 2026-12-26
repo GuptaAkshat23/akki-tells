@@ -1,3 +1,4 @@
+import SiteHeader from '@/components/SiteHeader'
 import { prisma } from '@/lib/prisma'
 import { excerpt, formatDate } from '@/lib/utils'
 import Link from 'next/link'
@@ -12,23 +13,28 @@ export default async function HomePage() {
 
   return (
     <>
-      {posts.length === 0 ? (
-        <p className="empty-state">nothing here yet.</p>
-      ) : (
-        <ul className="post-list">
-          {posts.map((post) => (
-            <li key={post.id} className="post-item">
-              <Link href={`/post/${post.slug}`} className="post-link">
-                <div className="post-title-list">{post.title}</div>
-                <div className="post-meta">{formatDate(post.createdAt)}</div>
-                {post.body && (
-                  <div className="post-excerpt">{excerpt(post.body)}</div>
-                )}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
+      <SiteHeader home />
+      <main className="container">
+        {posts.length === 0 ? (
+          <p className="empty-state">nothing here yet.</p>
+        ) : (
+          <ul className="post-list">
+            {posts.map((post) => (
+              <li key={post.id} className="post-item">
+                <Link href={`/post/${post.slug}`} className="post-link">
+                  <div className="post-meta">{formatDate(post.createdAt)}</div>
+                  <div>
+                    <h2 className="post-title-list">{post.title}</h2>
+                    {post.body && (
+                      <p className="post-excerpt">{excerpt(post.body)}</p>
+                    )}
+                  </div>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </main>
     </>
   )
 }

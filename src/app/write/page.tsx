@@ -2,6 +2,7 @@
 
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useEffect, useRef, useState, Suspense, useCallback } from 'react'
+import SiteHeader from '@/components/SiteHeader'
 import { formatDate } from '@/lib/utils'
 
 interface Post {
@@ -191,7 +192,7 @@ function WritePage() {
               autoComplete="current-password"
             />
           </div>
-          <div className="form-actions" style={{ justifyContent: 'center' }}>
+          <div className="form-actions">
             <button type="submit" className="btn btn-primary">enter</button>
           </div>
           {authError && <p className="auth-error">{authError}</p>}
@@ -245,9 +246,9 @@ function WritePage() {
   // ---- MANAGE SCREEN ----
   return (
     <div>
-      <div className="write-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
+      <div className="write-header">
         <h1>your posts</h1>
-        <div style={{ display: 'flex', gap: '0.5rem' }}>
+        <div className="btn-row">
           <button className="btn" onClick={handleLogout}>log out</button>
           <button className="btn btn-primary" onClick={startNew}>+ new post</button>
         </div>
@@ -260,18 +261,16 @@ function WritePage() {
           <p className="empty-state">nothing here yet. write something.</p>
         )
       ) : (
-        <ul className="post-list" style={{ marginTop: '1.5rem' }}>
+        <ul className="manage-list">
           {posts.map(post => (
-            <li key={post.id} className="post-item">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '1rem' }}>
-                <div>
-                  <div className="post-title-list">{post.title}</div>
-                  <div className="post-meta">{formatDate(post.createdAt, 'short')}</div>
-                </div>
-                <div style={{ display: 'flex', gap: '0.5rem', flexShrink: 0, paddingTop: '0.2rem' }}>
-                  <button className="btn" onClick={() => openEdit(post.id)}>edit</button>
-                  <button className="btn btn-danger" onClick={() => handleDelete(post.id, post.title)}>delete</button>
-                </div>
+            <li key={post.id} className="manage-item">
+              <div>
+                <h2 className="manage-title">{post.title}</h2>
+                <div className="post-meta">{formatDate(post.createdAt, 'short')}</div>
+              </div>
+              <div className="btn-row">
+                <button className="btn" onClick={() => openEdit(post.id)}>edit</button>
+                <button className="btn btn-danger" onClick={() => handleDelete(post.id, post.title)}>delete</button>
               </div>
             </li>
           ))}
@@ -283,8 +282,13 @@ function WritePage() {
 
 export default function WritePageWrapper() {
   return (
-    <Suspense>
-      <WritePage />
-    </Suspense>
+    <>
+      <SiteHeader />
+      <main className="container reading">
+        <Suspense>
+          <WritePage />
+        </Suspense>
+      </main>
+    </>
   )
 }

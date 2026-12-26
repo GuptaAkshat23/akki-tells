@@ -1,3 +1,4 @@
+import SiteHeader from '@/components/SiteHeader'
 import { prisma } from '@/lib/prisma'
 import { formatDate } from '@/lib/utils'
 import Link from 'next/link'
@@ -24,14 +25,19 @@ export default async function PostPage({ params }: Props) {
   if (!post) notFound()
 
   return (
-    <article style={{ paddingBottom: '4rem' }}>
-      <Link href="/" className="back-link">← all posts</Link>
-      <h1 className="post-title-single">{post.title}</h1>
-      <p className="post-meta">
-        {formatDate(post.createdAt)}
-        {post.updatedAt > post.createdAt ? ' · edited' : ''}
-      </p>
-      <div className="post-body">{post.body}</div>
-    </article>
+    <>
+      <SiteHeader />
+      <main className="container reading">
+        <article>
+          <Link href="/" className="back-link">← all posts</Link>
+          <h1 className="post-title-single">{post.title}</h1>
+          <p className="post-meta">
+            {formatDate(post.createdAt)}
+            {post.updatedAt > post.createdAt ? ' · edited' : ''}
+          </p>
+          <div className="post-body">{post.body}</div>
+        </article>
+      </main>
+    </>
   )
 }
