@@ -1,5 +1,5 @@
 import { prisma } from '@/lib/prisma'
-import { formatDate } from '@/lib/utils'
+import { excerpt, formatDate } from '@/lib/utils'
 import Link from 'next/link'
 
 export const revalidate = 0
@@ -22,10 +22,7 @@ export default async function HomePage() {
                 <div className="post-title-list">{post.title}</div>
                 <div className="post-meta">{formatDate(post.createdAt)}</div>
                 {post.body && (
-                  <div className="post-excerpt">
-                    {post.body.slice(0, 160).trim()}
-                    {post.body.length > 160 ? '…' : ''}
-                  </div>
+                  <div className="post-excerpt">{excerpt(post.body)}</div>
                 )}
               </Link>
             </li>

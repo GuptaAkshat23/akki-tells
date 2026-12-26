@@ -1,29 +1,30 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { SESSION_COOKIE, SESSION_MAX_AGE, createSession, isCorrectPassword } from '@/lib/auth'
 
 export async function POST(req: NextRequest) {
-  const { password } = await req.json()
-  const correct = process.env.BLOG_PASSWORD
-
-  if (!correct) {
+  if (!process.env.BLOG_PASSWORD) {
     return NextResponse.json({ error: 'BLOG_PASSWORD not set' }, { status: 500 })
   }
 
-  if (password !== correct) {
+  const data = await req.json().catch(() => null)
+  if (!isCorrectPassword(data?.password)) {
     return NextResponse.json({ error: 'wrong password' }, { status: 401 })
   }
 
   const res = NextResponse.json({ ok: true })
-  res.cookies.set('blog_authed', correct, {
+  res.cookies.set(SESSION_COOKIE, createSession(), {
     httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
     sameSite: 'strict',
     path: '/',
-    maxAge: 60 * 60 * 24 * 7, // 1 week
+    maxAge: SESSION_MAX_AGE,
   })
+  res.cookies.delete('blog_authed') // old cookie that held the password itself
   return res
 }
 
 export async function DELETE() {
   const res = NextResponse.json({ ok: true })
-  res.cookies.delete('blog_authed')
+  res.cookies.delete(SESSION_COOKIE)
   return res
 }

@@ -1,7 +1,8 @@
 'use client'
 
 import { useRouter, useSearchParams } from 'next/navigation'
-import { useEffect, useState, Suspense, useCallback } from 'react'
+import { useEffect, useRef, useState, Suspense, useCallback } from 'react'
+import { formatDate } from '@/lib/utils'
 
 interface Post {
   id: string
@@ -17,9 +18,9 @@ function WritePage() {
   const editId = searchParams.get('edit')
 
   // Auth
+  const [checking, setChecking] = useState(true)
   const [authed, setAuthed] = useState(false)
   const [password, setPassword] = useState('')
-  const [savedPassword, setSavedPassword] = useState('')
   const [authError, setAuthError] = useState('')
 
   // View: 'manage' | 'write' | 'edit'
@@ -27,6 +28,7 @@ function WritePage() {
 
   // Posts list
   const [posts, setPosts] = useState<Post[]>([])
+  const [listError, setListError] = useState('')
 
   // Form
   const [title, setTitle] = useState('')
@@ -35,45 +37,85 @@ function WritePage() {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
-  const authHeaders = useCallback(() => ({
-    'Content-Type': 'application/json',
-    'x-blog-password': savedPassword,
-  }), [savedPassword])
+  const openedEditId = useRef<string | null>(null)
 
   const loadPosts = useCallback(async () => {
-    const res = await fetch('/api/posts')
-    if (res.ok) setPosts(await res.json())
+    try {
+      const res = await fetch('/api/posts')
+      if (!res.ok) throw new Error()
+      setPosts(await res.json())
+      setListError('')
+    } catch {
+      setListError('could not load your posts. refresh to try again.')
+    }
+  }, [])
+
+  // Loads the post itself, so an old list never puts old text in the form.
+  const openEdit = useCallback(async (id: string) => {
+    try {
+      const res = await fetch(`/api/posts/${id}`)
+      if (!res.ok) throw new Error()
+      const post: Post = await res.json()
+      setTitle(post.title)
+      setBody(post.body)
+      setEditingId(post.id)
+      setError('')
+      setListError('')
+      setView('edit')
+    } catch {
+      setListError('could not open that post.')
+    }
+  }, [])
+
+  // Stay logged in across refreshes
+  useEffect(() => {
+    fetch('/api/auth/check')
+      .then(res => setAuthed(res.ok))
+      .catch(() => {})
+      .finally(() => setChecking(false))
   }, [])
 
   useEffect(() => {
-    if (authed) {
-      loadPosts()
-      if (editId) {
-        fetch(`/api/posts/${editId}`)
-          .then(r => r.json())
-          .then(post => {
-            setTitle(post.title)
-            setBody(post.body)
-            setEditingId(post.id)
-            setView('edit')
-          })
+    if (!authed) return
+    loadPosts().then(() => {
+      // Once per id, so logging in again doesn't replace a draft
+      if (editId && openedEditId.current !== editId) {
+        openedEditId.current = editId
+        openEdit(editId)
       }
-    }
-  }, [authed, editId, loadPosts])
+    })
+  }, [authed, editId, loadPosts, openEdit])
 
   async function handleAuth(e: React.FormEvent) {
     e.preventDefault()
-    const res = await fetch('/api/auth', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ password }),
-    })
-    if (res.ok) {
-      setSavedPassword(password)
+    setAuthError('')
+    try {
+      const res = await fetch('/api/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password }),
+      })
+      if (!res.ok) {
+        const data = await res.json().catch(() => null)
+        setAuthError(data?.error || 'something went wrong')
+        return
+      }
+      setPassword('')
       setAuthed(true)
-    } else {
-      setAuthError('wrong password')
+    } catch {
+      setAuthError('could not reach the server')
     }
+  }
+
+  async function handleLogout() {
+    const res = await fetch('/api/auth', { method: 'DELETE' }).catch(() => null)
+    if (res?.ok) setAuthed(false)
+    else alert('failed to log out')
+  }
+
+  function sessionExpired(message: string) {
+    setAuthError(message)
+    setAuthed(false)
   }
 
   async function handleSave(e: React.FormEvent) {
@@ -85,11 +127,17 @@ function WritePage() {
       const isEdit = view === 'edit' && editingId
       const res = await fetch(isEdit ? `/api/posts/${editingId}` : '/api/posts', {
         method: isEdit ? 'PUT' : 'POST',
-        headers: authHeaders(),
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ title, body }),
       })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error || 'failed to save')
+      if (res.status === 401) {
+        sessionExpired('your login expired. log in again, your draft is still here.')
+        return
+      }
+      if (!res.ok) {
+        const data = await res.json().catch(() => null)
+        throw new Error(data?.error || 'failed to save')
+      }
       setTitle('')
       setBody('')
       setEditingId(null)
@@ -105,24 +153,15 @@ function WritePage() {
 
   async function handleDelete(id: string, title: string) {
     if (!confirm(`delete "${title}"?`)) return
-    const res = await fetch(`/api/posts/${id}`, {
-      method: 'DELETE',
-      headers: authHeaders(),
-    })
-    if (res.ok) {
+    const res = await fetch(`/api/posts/${id}`, { method: 'DELETE' }).catch(() => null)
+    if (res?.status === 401) {
+      sessionExpired('your login expired. log in again.')
+    } else if (res?.ok) {
       await loadPosts()
       router.refresh()
     } else {
       alert('failed to delete')
     }
-  }
-
-  function startEdit(post: Post) {
-    setTitle(post.title)
-    setBody(post.body)
-    setEditingId(post.id)
-    setError('')
-    setView('edit')
   }
 
   function startNew() {
@@ -133,9 +172,7 @@ function WritePage() {
     setView('write')
   }
 
-  function formatDate(s: string) {
-    return new Date(s).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })
-  }
+  if (checking) return null
 
   // ---- AUTH SCREEN ----
   if (!authed) {
@@ -210,11 +247,18 @@ function WritePage() {
     <div>
       <div className="write-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
         <h1>your posts</h1>
-        <button className="btn btn-primary" onClick={startNew}>+ new post</button>
+        <div style={{ display: 'flex', gap: '0.5rem' }}>
+          <button className="btn" onClick={handleLogout}>log out</button>
+          <button className="btn btn-primary" onClick={startNew}>+ new post</button>
+        </div>
       </div>
 
+      {listError && <p className="auth-error">{listError}</p>}
+
       {posts.length === 0 ? (
-        <p className="empty-state">nothing here yet. write something.</p>
+        !listError && (
+          <p className="empty-state">nothing here yet. write something.</p>
+        )
       ) : (
         <ul className="post-list" style={{ marginTop: '1.5rem' }}>
           {posts.map(post => (
@@ -222,10 +266,10 @@ function WritePage() {
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '1rem' }}>
                 <div>
                   <div className="post-title-list">{post.title}</div>
-                  <div className="post-meta">{formatDate(post.createdAt)}</div>
+                  <div className="post-meta">{formatDate(post.createdAt, 'short')}</div>
                 </div>
                 <div style={{ display: 'flex', gap: '0.5rem', flexShrink: 0, paddingTop: '0.2rem' }}>
-                  <button className="btn" onClick={() => startEdit(post)}>edit</button>
+                  <button className="btn" onClick={() => openEdit(post.id)}>edit</button>
                   <button className="btn btn-danger" onClick={() => handleDelete(post.id, post.title)}>delete</button>
                 </div>
               </div>

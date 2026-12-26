@@ -1,18 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { isAuthed } from '@/lib/auth'
+import { readPostInput, saveWithSlug } from '@/lib/posts'
 import { prisma } from '@/lib/prisma'
 import { slugify } from '@/lib/utils'
 
 interface Params {
-  params: { id: string }
-}
-
-function isAuthed(req: NextRequest): boolean {
-  const token = req.headers.get('x-blog-password')
-  return !!token && token === process.env.BLOG_PASSWORD
+  params: Promise<{ id: string }>
 }
 
 export async function GET(_req: NextRequest, { params }: Params) {
-  const post = await prisma.post.findUnique({ where: { id: params.id } })
+  const { id } = await params
+  const post = await prisma.post.findUnique({ where: { id } })
   if (!post) return NextResponse.json({ error: 'not found' }, { status: 404 })
   return NextResponse.json(post)
 }
@@ -21,24 +19,21 @@ export async function PUT(req: NextRequest, { params }: Params) {
   if (!isAuthed(req))
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
 
-  const { title, body } = await req.json()
-  if (!title?.trim() || !body?.trim())
+  const input = await readPostInput(req)
+  if (!input)
     return NextResponse.json({ error: 'title and body are required' }, { status: 400 })
 
-  const existing = await prisma.post.findUnique({ where: { id: params.id } })
+  const { id } = await params
+  const existing = await prisma.post.findUnique({ where: { id } })
   if (!existing) return NextResponse.json({ error: 'not found' }, { status: 404 })
 
-  let slug = existing.slug
-  if (title.trim() !== existing.title) {
-    slug = slugify(title)
-    const taken = await prisma.post.findFirst({ where: { slug, NOT: { id: params.id } } })
-    if (taken) slug = `${slug}-${Date.now()}`
-  }
+  const update = (slug: string) =>
+    prisma.post.update({ where: { id }, data: { ...input, slug } })
 
-  const post = await prisma.post.update({
-    where: { id: params.id },
-    data: { title: title.trim(), slug, body: body.trim() },
-  })
+  // Keep the post's address unless the new title really gives a different one.
+  // Older posts can have an empty slug, which saving repairs.
+  const keepSlug = existing.slug && slugify(input.title) === slugify(existing.title)
+  const post = keepSlug ? await update(existing.slug) : await saveWithSlug(input.title, update)
   return NextResponse.json(post)
 }
 
@@ -46,9 +41,10 @@ export async function DELETE(req: NextRequest, { params }: Params) {
   if (!isAuthed(req))
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
 
-  const existing = await prisma.post.findUnique({ where: { id: params.id } })
+  const { id } = await params
+  const existing = await prisma.post.findUnique({ where: { id } })
   if (!existing) return NextResponse.json({ error: 'not found' }, { status: 404 })
 
-  await prisma.post.delete({ where: { id: params.id } })
+  await prisma.post.delete({ where: { id } })
   return NextResponse.json({ ok: true })
 }

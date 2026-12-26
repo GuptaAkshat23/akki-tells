@@ -6,11 +6,21 @@ import { notFound } from 'next/navigation'
 export const revalidate = 0
 
 interface Props {
-  params: { slug: string }
+  params: Promise<{ slug: string }>
+}
+
+// Non-English slugs arrive percent-encoded.
+function decodeSlug(slug: string): string | null {
+  try {
+    return decodeURIComponent(slug)
+  } catch {
+    return null
+  }
 }
 
 export default async function PostPage({ params }: Props) {
-  const post = await prisma.post.findUnique({ where: { slug: params.slug } })
+  const slug = decodeSlug((await params).slug)
+  const post = slug && (await prisma.post.findUnique({ where: { slug } }))
   if (!post) notFound()
 
   return (

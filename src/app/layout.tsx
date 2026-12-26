@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import './globals.css'
 
 export const metadata: Metadata = {
-  title: 'my blog',
+  title: 'akki-tells',
   description: 'thoughts, notes, things',
 }
 
@@ -18,7 +18,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <header className="site-header">
           <div className="container">
-            <a className="site-title" href="/">my blog</a>
+            <a className="site-title" href="/">akki-tells</a>
             <p className="site-desc">thoughts, notes, things</p>
           </div>
         </header>
